@@ -2,6 +2,7 @@
 """Write one midnight-fridge one-liner to /output/entry.txt."""
 
 import os
+import unicodedata
 from pathlib import Path
 
 ENTRY = (
@@ -17,10 +18,21 @@ OUTPUT_PATH = Path(os.environ.get("ENTRY_OUTPUT_PATH", "/output/entry.txt"))
 def validate(text: str) -> None:
     if not 1 <= len(text) <= 280:
         raise ValueError(f"entry must be 1-280 characters, got {len(text)}")
-    if "\n" in text or "\r" in text:
-        raise ValueError("entry must be a single line")
-    if not text.strip():
-        raise ValueError("entry must not be only whitespace")
+    if text != text.strip():
+        raise ValueError("entry must not have leading or trailing whitespace")
+    # Reject every control/format character (newlines, tabs, NUL, bidi
+    # controls, zero-width marks, ...), not just \n and \r: a one-liner
+    # must be plain printable text on a single line.
+    for ch in text:
+        if unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Co", "Cn"}:
+            raise ValueError(f"entry contains disallowed character U+{ord(ch):04X}")
+    if "  " in text:
+        raise ValueError("entry must use single spaces between words")
+    # Exactly one sentence-ending punctuation mark, at the very end, so
+    # the entry stays a single sentence rather than several glued together.
+    endings = [ch for ch in text if ch in ".!?"]
+    if len(endings) != 1 or text[-1] not in ".!?":
+        raise ValueError("entry must be one sentence ending in ., !, or ?")
     text.encode("utf-8")  # raises if the text is not encodable as UTF-8
 
 
